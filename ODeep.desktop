@@ -1,0 +1,14 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=ODeep
+GenericName=Digital Forensics Suite
+Comment=Deep forensic analysis: carving, entropy, steg, overlay/polyglot and reporting
+Exec=x-terminal-emulator -e bash -c "/usr/bin/ODeep; read -n1 -s -r -p 'Press any key to close...'"
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=OForensics;
+Keywords=ODeep;owlsec;security;forensics;
+StartupNotify=true

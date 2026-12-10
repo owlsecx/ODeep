@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# ODeep output
+*.html
+carved/
+odeep_report.*
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

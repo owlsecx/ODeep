@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "odeep"
+version = "1.0"
+description = "Digital forensics suite — carving, entropy mapping, steganography, memory/binary forensics, overlay/polyglot detection and reporting"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "GPL-3.0" }
+authors = [{ name = "khaled.s.haddad" }]
+keywords = ["forensics", "carving", "entropy", "steganography", "polyglot", "exif", "memory", "owlsec"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+dependencies = []
+
+[project.optional-dependencies]
+magic = ["python-magic>=0.4"]
+images = ["Pillow>=9.0"]
+full = ["python-magic>=0.4", "Pillow>=9.0"]
+
+[project.urls]
+Homepage = "https://owlsec.org"
+
+[project.scripts]
+odeep = "odeep.__main__:main"
+
+[tool.setuptools]
+packages = ["odeep"]

@@ -9,57 +9,42 @@ from .constants import TOOL_NAME, VERSION
 from .core_utilities import entropy, read_file
 from .entropy_map import entropy_map, entropy_summary
 from .exif_extractor import extract_exif
+from .extent import file_extent
 from .file_carving import file_carving
 from .hash_functions import hash_bytes
 from .hash_verification import compute_all_hashes
 from .memory_forensics import vol_like_memory
-from .mime_type_detection import MAGIC_SIGNATURES, detect_filetype
+from .mime_type_detection import COMPRESSED, detect_filetype, signature_of
 from .regex_pattern_search import multi_pattern_scan
 from .spinner import Spinner
 from .steganography_detection import steg_detect
 from .string_extractor import extract_strings
 from .timeline_analysis import timeline_analysis
 
-def _logical_end(data: bytes) -> Tuple[Optional[int], str]:
-    """Return (offset_of_logical_end, container_type) for known container types."""
-    if data[:3] == b"\xff\xd8\xff":
-        pos = data.rfind(b"\xff\xd9")
-        if pos != -1:
-            return pos + 2, "JPEG"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        pos = data.rfind(b"IEND\xae\x42\x60\x82")
-        if pos != -1:
-            return pos + 8, "PNG"
-    if data[:4] == b"GIF8":
-        pos = data.rfind(b"\x00\x3b")
-        if pos != -1:
-            return pos + 2, "GIF"
-    if data[:5] == b"%PDF-":
-        pos = data.rfind(b"%%EOF")
-        if pos != -1:
-            end = pos + 5
-            # absorb a trailing CR/LF that legitimately belongs to the PDF
-            while end < len(data) and data[end] in (0x0d, 0x0a):
-                end += 1
-            return end, "PDF"
-    if data[:4] == b"PK\x03\x04":
-        pos = data.rfind(b"PK\x05\x06")
-        if pos != -1 and pos + 22 <= len(data):
-            comment_len = int.from_bytes(data[pos + 20:pos + 22], "little")
-            return pos + 22 + comment_len, "ZIP"
-    return None, ""
+_CONTAINERS = ((b"\xff\xd8\xff", "jpeg"), (b"\x89PNG\r\n\x1a\n", "png"), (b"GIF8", "gif"), (b"%PDF-", "pdf"), (b"PK\x03\x04", "zip"))
 
+def _logical_end(data) -> Tuple[Optional[int], str, bool]:
+    """(where the file really ends, its type, is it complete), found through
+    its structure: the last end mark may belong to what was appended."""
+    for magic, kind in _CONTAINERS:
+        if data[:len(magic)] == magic:
+            found = file_extent(data, 0, kind)
+            return (found[0], kind.upper(), found[1]) if found else (None, kind.upper(), False)
+    return None, "", False
 
 def overlay_analysis(filepath: str) -> Dict[str, Any]:
     data = read_file(filepath)
-    if not data:
+    if data is None:
         return {"error": "Cannot read file"}
 
-    end, ctype = _logical_end(data)
+    end, ctype, complete = _logical_end(data)
     result: Dict[str, Any] = {
         "file_size":      len(data),
         "container_type": ctype or "unsupported/unknown",
     }
+    if end is not None and not complete:
+        result["message"] = f"This {ctype} is cut or damaged: its end cannot be found"
+        return result
     if end is None:
         result["message"] = (
             "No known container end-marker found "
@@ -75,13 +60,7 @@ def overlay_analysis(filepath: str) -> Dict[str, Any]:
         result["verdict"] = "No overlay / appended data detected"
         return result
 
-    # Identify the appended payload by signature
-    sub = None
-    for sig_bytes, offset, ftype, _ext in MAGIC_SIGNATURES:
-        if overlay[offset:offset + len(sig_bytes)] == sig_bytes:
-            sub = ftype
-            break
-
+    sub = signature_of(overlay)[0]
     result["overlay_entropy"]       = round(entropy(overlay), 4)
     result["overlay_detected_type"] = sub or "unknown / raw bytes"
     result["overlay_md5"]           = hash_bytes(overlay, "md5")
@@ -89,6 +68,12 @@ def overlay_analysis(filepath: str) -> Dict[str, Any]:
     result["overlay_preview_ascii"] = "".join(
         chr(b) if 32 <= b <= 126 else "." for b in overlay[:64]
     )
+    if ctype == "JPEG" and overlay[:3] == b"\xff\xd8\xff" and b"MPF\0" in data[:262144]:
+        result["verdict"] = "Second picture after the end, as cameras write it (Multi-Picture Format)"
+        return result
+    if not overlay.strip(b"\0\r\n \t"):
+        result["verdict"] = f"{len(overlay)} byte(s) of padding after the end, no data"
+        return result
     result["verdict"] = (
         f"APPENDED DATA DETECTED — {len(overlay)} byte(s) after logical {ctype} end"
     )
@@ -98,6 +83,8 @@ def overlay_analysis(filepath: str) -> Dict[str, Any]:
 
 def auto_deep_analyze(filepath: str) -> Dict[str, Any]:
     results: Dict[str, Any] = {}
+    if read_file(filepath) is None:
+        return {"target": filepath, "error": "Cannot read file"}
 
     results["scan_time"]   = datetime.now().isoformat()
     results["tool"]        = f"{TOOL_NAME} v{VERSION}"
@@ -112,9 +99,8 @@ def auto_deep_analyze(filepath: str) -> Dict[str, Any]:
     with Spinner("Entropy analysis…"):
         emap = entropy_map(filepath, 4096)
         results["entropy_summary"] = entropy_summary(emap)
-        results["entropy_high_blocks"] = [
-            b for b in emap if b.get("entropy", 0) > 7.0
-        ][:10]
+        high = [b for b in emap if b.get("entropy", 0) > 7.5]
+        results["entropy_high_blocks"] = high[:10]
 
     with Spinner("Multi-pattern scan…"):
         results["patterns"] = multi_pattern_scan(filepath)
@@ -125,12 +111,11 @@ def auto_deep_analyze(filepath: str) -> Dict[str, Any]:
         results["strings_sample"] = strs[:80]
 
     with Spinner("File carving…"):
-        carved = file_carving(filepath)
-        results["carved"] = carved
+        results["carved"] = file_carving(filepath, None)
 
     with Spinner("Steganography detection…"):
         ft = detect_filetype(filepath)
-        if any(k in ft.get("detected", "").lower() for k in ("image", "jpeg", "png", "gif", "bmp", "tiff")):
+        if any(k in ft.get("detected", "").lower() for k in ("image", "jpeg", "png", "gif", "bmp", "bitmap", "tiff", "webp")):
             results["steganography"] = steg_detect(filepath)
         else:
             results["steganography"] = {"skipped": "Not an image file"}
@@ -152,18 +137,21 @@ def auto_deep_analyze(filepath: str) -> Dict[str, Any]:
     risk_score = 0
     risk_notes = []
 
-    e_sum = results.get("entropy_summary", {})
-    if e_sum.get("high_blocks", 0) > 3:
+    data   = read_file(filepath)
+    ext    = signature_of(data)[1] if data else ""
+    blocks = max(len(emap), 1)
+    if len(high) > 3 and len(high) / blocks > 0.25 and ext not in COMPRESSED:
         risk_score += 30
-        risk_notes.append(f"{e_sum['high_blocks']} high-entropy blocks (possible encrypted/packed data)")
+        what = "possibly packed" if ext in ("elf", "exe", "macho", "class") else "encrypted, or compressed in an unknown format"
+        risk_notes.append(f"{len(high)} of {blocks} blocks have high entropy, unusual for this type of file ({what})")
 
     steg = results.get("steganography", {})
     if steg.get("lsb_risk") == "HIGH":
         risk_score += 25
-        risk_notes.append("High LSB entropy — possible steganographic payload")
+        risk_notes.append(steg["lsb_verdict"])
     elif steg.get("lsb_risk") == "MODERATE":
         risk_score += 10
-        risk_notes.append("Moderate LSB entropy anomaly")
+        risk_notes.append(steg["lsb_verdict"])
 
     tl = results.get("timeline", {})
     if tl.get("suspicion_flags"):
@@ -174,17 +162,17 @@ def auto_deep_analyze(filepath: str) -> Dict[str, Any]:
     if "Private Key" in patterns:
         risk_score += 20
         risk_notes.append("Private cryptographic key material found in file")
-    if "Credit Card" in patterns:
+    if "Credit" in patterns:
         risk_score += 20
-        risk_notes.append("Possible credit card numbers detected")
+        risk_notes.append("Possible credit card numbers detected (check digit is correct)")
     if "JWT" in patterns:
         risk_score += 10
         risk_notes.append("JWT token(s) found")
 
-    carved_c = results.get("carved", {}).get("total", 0)
-    if carved_c > 0:
-        risk_score += min(carved_c * 5, 20)
-        risk_notes.append(f"{carved_c} embedded file(s) carved from data")
+    # documents, archives and programs hold other files as a matter of course
+    found = results["carved"]["total"]
+    if found:
+        risk_notes.append(f"{found} embedded file(s) found (not counted: --carve DIR or menu 1 writes them out)")
 
     overlay = results.get("overlay", {})
     if overlay.get("suspicious"):

@@ -6,7 +6,7 @@ from .core_utilities import entropy, entropy_label, read_file
 
 def entropy_map(filepath: str, block_size: int = 1024) -> List[Dict]:
     data = read_file(filepath)
-    if not data:
+    if data is None:
         return [{"error": "Cannot read file"}]
 
     results = []

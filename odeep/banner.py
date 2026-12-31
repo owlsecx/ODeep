@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .constants import AUTHOR, C, TOOL_NAME, VERSION, WEBSITE, color
-from .optional_deps import MAGIC_AVAILABLE, PIL_AVAILABLE, TARFILE_AVAILABLE, ZIPFILE_AVAILABLE, ZLIB_AVAILABLE
+from .optional_deps import MAGIC_AVAILABLE, PIL_AVAILABLE
 
 def banner():
     b = r"""
@@ -29,9 +29,6 @@ def _dep_status():
     deps = [
         ("python-magic",    MAGIC_AVAILABLE),
         ("Pillow (PIL)",     PIL_AVAILABLE),
-        ("zlib",            ZLIB_AVAILABLE),
-        ("zipfile",         ZIPFILE_AVAILABLE),
-        ("tarfile",         TARFILE_AVAILABLE),
     ]
     parts = []
     for name, ok in deps:

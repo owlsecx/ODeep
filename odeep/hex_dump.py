@@ -1,32 +1,27 @@
 from __future__ import annotations
 
+import os
 import re
 from typing import Dict, List
 
 from .constants import C, color
 from .core_utilities import read_file
 
-HIGHLIGHT_PATTERNS = [
-    (rb"(?i)password", C.RED + C.BOLD),
-    (rb"(?i)secret",   C.RED + C.BOLD),
-    (rb"https?://",    C.GREEN),
-    (rb"\x7FELF",      C.ORANGE),
-    (rb"%PDF",         C.BLUE),
-]
-
-
 def hex_dump(
     filepath: str,
     offset: int = 0,
     length: int = 256,
-    highlight: bool = True,
+    plain_text: bool = False,
 ) -> List[str]:
     try:
         with open(filepath, "rb") as f:
             f.seek(offset)
             data = f.read(length)
-    except Exception as e:
+    except (OSError, ValueError) as e:
         return [f"Error reading file: {e}"]
+    if not data:
+        return [f"No bytes at offset {offset:#x}: the file has {os.path.getsize(filepath):,} bytes"]
+    paint = (lambda text, _tone: text) if plain_text else color
 
     lines = []
     for i in range(0, len(data), 16):
@@ -47,10 +42,10 @@ def hex_dump(
             chr(b) if 32 <= b <= 126 else "·" for b in chunk
         )
 
-        addr_c  = color(f"{addr:08X}", C.PURPLE)
-        sep     = color("│", C.DIM + C.CYAN)
-        hex_c   = color(hex_str, C.WHITE)
-        asc_c   = color(ascii_str, C.TEAL)
+        addr_c  = paint(f"{addr:08X}", C.PURPLE)
+        sep     = paint("│", C.DIM + C.CYAN)
+        hex_c   = paint(hex_str, C.WHITE)
+        asc_c   = paint(ascii_str, C.TEAL)
 
         lines.append(f" {addr_c}  {hex_c}  {sep} {asc_c}")
 

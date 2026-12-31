@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-import os
+import sys
 from typing import Any
 
-from .constants import C, color
+from .constants import C, color, plain
 
 def clear():
-    os.system("cls" if os.name == "nt" else "clear")
+    if sys.stdout.isatty():
+        print("\033[H\033[2J\033[3J", end="", flush=True)
 
 
 def pause():
-    try:
-        input(color("\n [↵] Press Enter to continue…", C.YELLOW))
-    except EOFError:
-        print()
+    input(color("\n [↵] Press Enter to continue…", C.YELLOW))
 
 
 def ph(title: str, width: int = 72):
@@ -36,10 +34,7 @@ def subsec(title: str):
 
 
 def gi(prompt: str = "[»] ") -> str:
-    try:
-        return input(color(f"\n {prompt}", C.CYAN)).strip()
-    except (EOFError, KeyboardInterrupt):
-        return ""
+    return input(color(f"\n {prompt}", C.CYAN)).strip()
 
 
 def alert(msg: str, level: str = "HIGH"):
@@ -65,16 +60,16 @@ def good(msg: str):
 
 
 def warn(msg: str):
-    print(color(f"   [⚠] {msg}", C.ORANGE))
+    print(color(f"   [⚠] {plain(msg)}", C.ORANGE), file=sys.stderr)
 
 
 def err(msg: str):
-    print(color(f"   [✖] {msg}", C.RED))
-
+    # not on standard output: that may be the JSON result
+    print(color(f"   [✖] {plain(msg)}", C.RED), file=sys.stderr)
 
 def kv(key: str, val: Any, key_width: int = 22):
     k = color(f"   {key:<{key_width}}", C.CYAN)
-    v = color(str(val), C.WHITE)
+    v = color(plain(val), C.WHITE)
     print(f"{k}  {v}")
 
 

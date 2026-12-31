@@ -4,17 +4,17 @@
 carving · entropy · strings · steganography · overlay / polyglot · EXIF · archives · timeline</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000" alt="Category OForensics"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3.8+"/>
-  <img src="https://img.shields.io/badge/Deps-stdlib%20(optional%20Pillow%2C%20python--magic)-0a0a0a?style=flat-square&labelColor=b30000" alt="Deps stdlib (optional Pillow, python-magic)"/>
-  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Deps-stdlib%20(optional%20Pillow%2C%20python--magic)-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/ODeep/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/ODeep/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -55,7 +55,7 @@ I need this on is never the machine that has them.
 
 ## ✨ Features
 
-- **File carving** — recover embedded files by signature.
+- **File carving** — recover embedded files; each is followed through its own structure to its real end, so it is the same as the original.
 - **Hex-dump viewer** and **entropy map** (spot packed / encrypted regions).
 - **Regex / pattern search** across binary content.
 - **Timeline analysis** of file metadata.
@@ -66,7 +66,7 @@ I need this on is never the machine that has them.
 - **String extractor**, **signature scanner**, **archive inspector**, **binary diff**.
 - **Hash verification** (MD5 / SHA family).
 - **Auto deep analyze** — run the whole battery over a file in one shot.
-- **Reporting & export** — JSON / TXT / HTML.
+- **Reporting & export** — JSON / TXT / self-contained HTML page.
 - **Interactive TUI** plus a scriptable CLI.
 
 ---
@@ -83,7 +83,7 @@ I need this on is never the machine that has them.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `ODeep` from the
-[v1.0 release](https://github.com/owlsecx/ODeep/releases/tag/v1.0):
+[v1.0 release](https://github.com/owlsecx/ODeep/releases/tag/v2.0.0):
 
 ```bash
 chmod +x ODeep
@@ -110,6 +110,8 @@ ODeep evidence.bin --json             # JSON only, no banner
 ODeep evidence.bin --hashes           # MD5 / SHA1 / SHA256 / SHA512
 ODeep evidence.bin --strings          # extract strings
 ODeep evidence.bin --entropy          # entropy map
+ODeep evidence.bin --carve DIR        # write embedded files to DIR
+ODeep evidence.bin --html page.html   # analysis as one self-contained page
 ODeep --version
 ```
 
@@ -139,12 +141,15 @@ odeep/entropy_map.py
 odeep/entry_point.py
 odeep/exif_extractor.py
 odeep/export.py
+odeep/extent.py
 odeep/file_carving.py
 odeep/hash_functions.py
 odeep/hash_verification.py
 odeep/help.py
 odeep/hex_dump.py
+odeep/htmlkit.py
 odeep/interactive_module_runners.py
+odeep/interrupt.py
 odeep/main_menu.py
 odeep/memory_forensics.py
 odeep/mime_type_detection.py

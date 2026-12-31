@@ -12,7 +12,7 @@ class Spinner:
 
     def __init__(self, msg: str = "Processing…"):
         self.msg     = msg
-        self._stop   = threading.Event()
+        self._halt   = threading.Event()
         self._thread = threading.Thread(target=self._spin, daemon=True)
 
     def _spin(self):
@@ -20,7 +20,7 @@ class Spinner:
         if not sys.stdout.isatty():
             return
         for f in itertools.cycle(self._frames):
-            if self._stop.is_set():
+            if self._halt.is_set():
                 break
             sys.stdout.write(color(f"\r  {f}  {self.msg}", C.CYAN))
             sys.stdout.flush()
@@ -33,5 +33,5 @@ class Spinner:
         return self
 
     def __exit__(self, *_):
-        self._stop.set()
+        self._halt.set()
         self._thread.join()

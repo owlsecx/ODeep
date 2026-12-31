@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import stat
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict
@@ -17,11 +18,17 @@ PERMISSION_LABELS = {
 }
 
 
+def _local_time(seconds: float) -> str:
+    try:
+        return datetime.fromtimestamp(seconds).isoformat()
+    except (OverflowError, ValueError, OSError):
+        return f"{seconds} s"
+
 def timeline_analysis(filepath: str) -> Dict:
     try:
         s = os.stat(filepath)
-    except Exception as e:
-        return {"error": str(e)}
+    except OSError as e:
+        return {"error": e.strerror or str(e)}
 
     perms = [label for bit, label in PERMISSION_LABELS.items() if s.st_mode & bit]
 
@@ -34,9 +41,9 @@ def timeline_analysis(filepath: str) -> Dict:
         "size_bytes":  s.st_size,
         "file_type":   ft.get("detected", "Unknown"),
         "mime_type":   ft.get("mime", "Unknown"),
-        "atime":       datetime.fromtimestamp(s.st_atime).isoformat(),
-        "mtime":       datetime.fromtimestamp(s.st_mtime).isoformat(),
-        "ctime":       datetime.fromtimestamp(s.st_ctime).isoformat(),
+        "atime":       _local_time(s.st_atime),
+        "mtime":       _local_time(s.st_mtime),
+        "ctime":       _local_time(s.st_ctime),
         "mode_oct":    oct(s.st_mode),
         "permissions": perms,
         "uid":         s.st_uid,
@@ -54,10 +61,12 @@ def timeline_analysis(filepath: str) -> Dict:
         flags.append("SETGID binary — runs as group")
     if s.st_mode & stat.S_IWOTH:
         flags.append("World-writable file — security risk")
-    mtime = datetime.fromtimestamp(s.st_mtime)
-    ctime = datetime.fromtimestamp(s.st_ctime)
-    if abs((mtime - ctime).total_seconds()) > 86400:
-        flags.append("mtime predates ctime by >24h — possible timestamp manipulation")
+    # an old mtime with a new ctime is what every copy and unpacked file has
+    now = time.time()
+    if s.st_mtime > now + 86400:
+        flags.append("mtime lies in the future — the time was set by hand or by a wrong clock")
+    elif s.st_mtime > s.st_ctime + 86400:
+        flags.append("mtime is later than ctime — the time was set by hand or by a wrong clock")
     if flags:
         result["suspicion_flags"] = flags
 

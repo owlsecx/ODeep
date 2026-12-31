@@ -2,23 +2,28 @@ from __future__ import annotations
 
 import collections
 import math
-from typing import Optional, Tuple
+import mmap
+import os
+import stat
+from typing import Any, Dict, Tuple
 
 from .constants import C, color
 from .ui_helpers import err
 
-def read_file(filepath: str) -> Optional[bytes]:
+def read_file(filepath: str) -> Any:
+    """The file as bytes that are read when they are used, so its size does not
+    matter; b"" for an empty one, None (and a message) if it cannot be read."""
     try:
         with open(filepath, "rb") as f:
-            return f.read()
-    except PermissionError:
-        err(f"Permission denied: {filepath}")
-    except FileNotFoundError:
-        err(f"File not found: {filepath}")
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                err(f"Not a regular file: {filepath}")
+                return None
+            if os.fstat(f.fileno()).st_size == 0:
+                return b""
+            return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
     except OSError as e:
-        err(f"OS error reading file: {e}")
+        err(f"Cannot read {filepath}: {e.strerror or e}")
     return None
-
 
 def safe_int(s: str, default: int = 0, base: int = 10) -> int:
     try:
@@ -30,7 +35,7 @@ def safe_int(s: str, default: int = 0, base: int = 10) -> int:
         return default
 
 
-def human_size(n: int) -> str:
+def human_size(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if n < 1024:
             return f"{n:.1f} {unit}"
@@ -41,9 +46,11 @@ def human_size(n: int) -> str:
 def entropy(data: bytes) -> float:
     if not data:
         return 0.0
-    counts = collections.Counter(data)
+    counts: Dict[int, int] = collections.Counter()
     total  = len(data)
-    return -sum((c / total) * math.log2(c / total) for c in counts.values() if c > 0)
+    for at in range(0, total, 1 << 20):
+        counts.update(data[at:at + (1 << 20)])
+    return -sum((c / total) * math.log2(c / total) for c in counts.values() if c > 0) + 0.0
 
 
 def entropy_label(e: float) -> Tuple[str, str]:

@@ -61,10 +61,7 @@ def main_menu():
         print(color("  [H]", C.YELLOW) + " Help      " + color("[0]", C.RED) + " Exit")
         print(color("  " + "─" * 72, C.DIM + C.CYAN))
 
-        try:
-            choice = input(color("\n [»] Select module: ", C.CYAN)).strip().upper()
-        except (EOFError, KeyboardInterrupt):
-            choice = "0"
+        choice = input(color("\n [»] Select module: ", C.CYAN)).strip().upper()
 
         if choice == "0":
             print(color("\n  Goodbye.\n", C.CYAN))
@@ -80,6 +77,8 @@ def main_menu():
                 dispatch[choice]()
             except KeyboardInterrupt:
                 warn("Module interrupted")
+            except EOFError:
+                raise
             except Exception as e:
                 err(f"Unexpected error: {e}")
                 if os.getenv("ODEEP_DEBUG"):

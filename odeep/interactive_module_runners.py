@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import os
-import sys
 from typing import Optional
 
 from .archive_inspector import inspect_archive
 from .binary_diff import binary_diff
-from .constants import C, MAX_FILE_DISPLAY, color
+from .constants import C, MAX_FILE_DISPLAY, color, plain
 from .core_utilities import entropy_bar, entropy_label, safe_int
 from .entropy_map import entropy_map, entropy_summary
 from .exif_extractor import extract_exif
@@ -29,7 +28,7 @@ def _require_file(prompt: str = "[»] File path: ") -> Optional[str]:
         return None
     path = os.path.expanduser(path)
     if not os.path.isfile(path):
-        alert("File not found", "HIGH")
+        alert("File not found: " + path, "HIGH")
         return None
     return path
 
@@ -48,12 +47,8 @@ def mod_carving():
     type_input = gi("[»] Types to carve (comma-separated, blank = ALL): ")
     types = [t.strip().upper() for t in type_input.split(",") if t.strip()] or None
 
-    def prog(typ, done, total):
-        sys.stdout.write(f"\r  Carving {color(typ, C.CYAN)}: {done}/{total}      ")
-        sys.stdout.flush()
-
     with Spinner("Scanning for file signatures…"):
-        result = file_carving(path, out_dir, types, progress_cb=prog)
+        result = file_carving(path, os.path.expanduser(out_dir), types)
     print()
 
     sec("Carved Results")
@@ -63,7 +58,9 @@ def mod_carving():
         warn(result["message"])
         info(f"Searched types: {', '.join(result.get('searched', []))}")
     else:
-        good(f"Total files recovered: {result['total']}")
+        good(f"Total files recovered: {result['total'] - result['not_written']}")
+        if result["not_written"]:
+            err(f"Not written: {result['not_written']}")
         info(f"Output directory: {result['output_dir']}")
         for ftype, entries in result.get("carved", {}).items():
             subsec(f"{ftype} — {len(entries)} file(s)")
@@ -71,7 +68,9 @@ def mod_carving():
                 kv("  Offset",   e["offset"])
                 kv("  Size",     e["size"])
                 kv("  MD5",      e["md5"])
-                kv("  Saved to", e["path"])
+                if not e["complete"]:
+                    kv("  State", "cut or damaged")
+                kv("  Saved to", e.get("path", "not written"))
     export_results(result, "carved")
 
 
@@ -97,6 +96,8 @@ def mod_hexdump():
     print(header)
     print(color("  " + "─" * 74, C.DIM))
 
+    if offset < 0:
+        offset = max(os.path.getsize(path) + offset, 0)
     lines = hex_dump(path, offset, length)
     for line in lines:
         print(line)
@@ -104,8 +105,12 @@ def mod_hexdump():
     # Offer search
     srch = gi("[»] Search hex bytes (e.g. FF D8, blank to skip): ")
     if srch:
-        pattern = bytes.fromhex(srch.replace(" ", ""))
-        hits = hex_dump_search(path, pattern)
+        try:
+            pattern = bytes.fromhex(srch)
+        except ValueError:
+            err("Not hex bytes: " + srch)
+            pattern = b""
+        hits = hex_dump_search(path, pattern) if pattern else []
         sec("Search Hits")
         if not hits:
             warn("Pattern not found")
@@ -113,8 +118,11 @@ def mod_hexdump():
             for h in hits[:20]:
                 kv("Offset",  h["offset"])
                 kv("Context", h["ascii"])
+            if len(hits) > 20:
+                info(f"… {len(hits) - 20} more (use export to see all)")
 
-    export_results({"hexdump": lines}, "hexdump")
+    found = {"search": srch, "hits": hits} if srch else {}
+    export_results({"file": path, "hexdump": hex_dump(path, offset, length, plain_text=True), **found}, "hexdump")
 
 
 def mod_entropymap():
@@ -129,6 +137,9 @@ def mod_entropymap():
 
     with Spinner("Computing entropy…"):
         emap = entropy_map(path, block_size)
+    if emap and "error" in emap[0]:
+        err(emap[0]["error"])
+        return
     summary = entropy_summary(emap)
 
     sec("Summary")
@@ -193,7 +204,7 @@ def mod_regexsearch():
         max_m = 200
 
     with Spinner(f"Searching for {pat_label}…"):
-        matches = regex_search(path, pat_str, max_matches=max_m)
+        matches = regex_search(path, pat_str, max_matches=max_m, name="" if pat_label == "Custom" else pat_label)
 
     sec(f"Results — {pat_label}")
     if not matches or ("error" in matches[0] or "message" in matches[0]):
@@ -203,9 +214,11 @@ def mod_regexsearch():
             print(
                 f"  {color(f'[{i:4d}]', C.DIM+C.WHITE)}"
                 f"  {color(m['offset'], C.PURPLE)}"
-                f"  {color(m['match'][:80], C.GREEN)}"
+                f"  {color(plain(m['match'])[:120], C.GREEN)}"
             )
-    export_results({"pattern": pat_label, "matches": matches}, "regex_search")
+        if matches[-1].get("more"):
+            info(matches[-1]["more"])
+    export_results({"file": path, "pattern": pat_label, "matches": matches}, "regex_search")
 
 
 def mod_timeline():
@@ -252,12 +265,12 @@ def mod_stegdetect():
 
     sec("Detection Results")
     for k, v in detect.items():
-        if k in ("lsb_verdict", "lsb_risk", "chi2_verdict", "size_anomaly"):
+        if k in ("lsb_verdict", "lsb_risk", "size_anomaly", "exif_anomalies"):
             continue
         kv(k, v)
 
     sec("Verdicts")
-    for k in ("lsb_verdict", "chi2_verdict", "size_anomaly"):
+    for k in ("lsb_verdict", "size_anomaly"):
         v = detect.get(k)
         if v:
             risk = detect.get("lsb_risk", "LOW")
@@ -296,7 +309,7 @@ def mod_exif():
             kv("Google Maps", v)
             print(color(f"   → {v}", C.BLUE + C.UNDERLINE))
         else:
-            kv(k, str(v)[:120])
+            kv(k, str(v)[:400])
 
     export_results({"exif": exif}, "exif")
 
@@ -320,6 +333,11 @@ def mod_hashes():
         algo_in  = gi("[»] Algorithm (md5/sha1/sha256/sha512, default sha256): ") or "sha256"
         v_result = hash_verify(path, expected, algo_in)
         sec("Verification")
+        hashes = {**hashes, "verification": v_result}
+        if "error" in v_result:
+            err(v_result["error"])
+            export_results({"file": path, "hashes": hashes}, "hashes")
+            return
         clr = C.GREEN if v_result.get("match") else C.RED
         print(color(f"  {v_result['verdict']}", clr + C.BOLD))
         kv("Algorithm", v_result["algorithm"])
@@ -345,7 +363,7 @@ def mod_strings():
 
     sec(f"Strings — {len(strs)} found")
     for i, s in enumerate(strs[:MAX_FILE_DISPLAY], 1):
-        print(f"  {color(f'{i:6d}', C.DIM+C.WHITE)}  {color(s[:120], C.WHITE)}")
+        print(f"  {color(f'{i:6d}', C.DIM+C.WHITE)}  {color(s[:400], C.WHITE)}")
     if len(strs) > MAX_FILE_DISPLAY:
         info(f"… {len(strs) - MAX_FILE_DISPLAY} more (export to see all)")
 
@@ -366,11 +384,11 @@ def mod_vollike():
     kv("Unicode strings found", mem.get("unicode_strings_count", 0))
 
     for key in MEMORY_PATTERNS:
-        hits = mem.get(key, [])
+        hits = mem.get(key)
         if hits:
-            subsec(f"{key} ({len(hits)} match{'es' if len(hits)!=1 else ''})")
-            for h in hits[:10]:
-                print(color(f"     {h[:100]}", C.WHITE))
+            subsec(f"{key} ({hits['different']} different)")
+            for h in hits["first"][:10]:
+                print(color(f"     {plain(h)[:200]}", C.WHITE))
 
     export_results({"memory": mem}, "memory")
 
@@ -387,6 +405,10 @@ def mod_archive():
     sec("Archive Info")
     kv("Type",        result.get("type", "Unknown"))
     kv("Entry count", result.get("entry_count", "N/A"))
+    if result.get("encrypted_entries"):
+        alert(f"{result['encrypted_entries']} encrypted entries", "MED")
+    if result.get("error"):
+        err(result["error"])
     if result.get("comment"):
         kv("Comment", result["comment"])
 
@@ -398,10 +420,10 @@ def mod_archive():
         for e in entries[:80]:
             enc = color("YES", C.RED) if e.get("encrypted") else color("no", C.DIM)
             print(
-                f"  {color(e['name'][:40], C.WHITE):<40}"
+                f"  {color(plain(e['name'])[:40].ljust(40), C.WHITE)}"
                 f"  {e.get('size','?'):>10}"
                 f"  {e.get('compressed','?'):>10}"
-                f"  {enc:>9}"
+                f"        {enc}"
             )
         if len(entries) > 80:
             info(f"… {len(entries)-80} more entries (export to see all)")
@@ -422,6 +444,9 @@ def mod_bindiff():
         diff = binary_diff(path1, path2)
 
     sec("Comparison")
+    if "error" in diff:
+        err(diff["error"])
+        return
     kv("File 1",      diff.get("file1", ""))
     kv("File 2",      diff.get("file2", ""))
     kv("Size 1",      diff.get("size1", ""))
@@ -430,8 +455,10 @@ def mod_bindiff():
     if diff.get("identical"):
         good("Files are IDENTICAL")
     else:
-        warn(f"Files differ — {diff.get('diff_count', 0)} difference segment(s)")
+        warn(f"Files differ — {diff['diff_count']} difference segment(s), {diff['bytes_different']} byte(s)")
         diffs = diff.get("differences", [])
+        if len(diffs) > 20:
+            info(f"first 20 shown, {len(diffs)} in the export")
         for i, d in enumerate(diffs[:20], 1):
             subsec(f"Diff #{i} at offset {d['offset']} ({d['length']} bytes)")
             kv("  File 1", d["file1_hex"][:60])
@@ -482,6 +509,9 @@ def mod_auto():
     print(color("\n  [▶] Starting comprehensive analysis…\n", C.YELLOW + C.BOLD))
     results = auto_deep_analyze(path)
 
+    if "error" in results:
+        err(results["error"])
+        return
     sec("Summary")
     risk  = results.get("risk_level", "UNKNOWN")
     score = results.get("risk_score", 0)
@@ -512,9 +542,9 @@ def mod_auto():
     if patterns:
         sec("Pattern Matches")
         for k, v in patterns.items():
-            subsec(f"{k} ({len(v)} match{'es' if len(v)!=1 else ''})")
-            for item in v[:5]:
-                print(color(f"    {item[:100]}", C.WHITE))
+            subsec(f"{k} ({v['different']} different)")
+            for item in v["first"][:5]:
+                print(color(f"    {plain(item)[:200]}", C.WHITE))
 
     risk_notes = results.get("risk_notes", [])
     if risk_notes:

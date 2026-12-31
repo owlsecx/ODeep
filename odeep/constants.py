@@ -4,7 +4,7 @@ import os
 import re
 import sys
 
-VERSION      = "1.0"
+VERSION      = "2.0.0"
 
 
 TOOL_NAME    = "ODeepForensics"
@@ -42,12 +42,16 @@ class C:
     UNDERLINE = "\033[4m"
 
 
-_USE_COLOR = sys.stdout.isatty() and os.name != "nt"
+_USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 
 def color(text: str, clr: str) -> str:
     return f"{clr}{text}{C.RESET}" if _USE_COLOR else text
 
+
+def plain(text) -> str:
+    """Text out of a file may hold characters that change the terminal."""
+    return "".join(ch if ch.isprintable() else "·" for ch in str(text))
 
 def strip_color(text: str) -> str:
     return re.sub(r"\033\[[0-9;]*m", "", text)

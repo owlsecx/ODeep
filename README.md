@@ -83,7 +83,7 @@ I need this on is never the machine that has them.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `ODeep` from the
-[v1.0 release](https://github.com/owlsecx/ODeep/releases/tag/v2.0.0):
+[v2.0.0 release](https://github.com/owlsecx/ODeep/releases/tag/v2.0.0):
 
 ```bash
 chmod +x ODeep
